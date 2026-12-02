@@ -1,15 +1,15 @@
-package main
+package tokenizer
 
 import (
 	"fmt"
 	"slices"
 )
 
-type tokenKind int
+type TokenKind int
 
 const (
 	// 整数
-	TK_INT tokenKind = iota + 1
+	TK_INT TokenKind = iota + 1
 	// `func`
 	TK_FUNC
 	// `return`
@@ -28,7 +28,7 @@ const (
 	TK_EOF
 )
 
-var keywords = map[tokenKind]string{
+var keywords = map[TokenKind]string{
 	TK_FUNC:    "func",
 	TK_RETURN:  "return",
 	TK_PACKAGE: "package",
@@ -36,18 +36,26 @@ var keywords = map[tokenKind]string{
 }
 
 // token の場所を表す。
-// startとposはバイト数 [start, end)
-type pos struct {
+// startとPosはバイト数 [start, end)
+type Pos struct {
 	fileName string
 	start    int
 	end      int
 }
 
-type token struct {
-	kind  tokenKind
+func (p *Pos) FileName() string { return p.fileName }
+func (p *Pos) Start() int       { return p.start }
+func (p *Pos) End() int         { return p.end }
+
+type Token struct {
+	kind  TokenKind
 	value string
-	pos   *pos
+	pos   *Pos
 }
+
+func (t *Token) Kind() TokenKind { return t.kind }
+func (t *Token) Value() string   { return t.value }
+func (t *Token) Pos() *Pos       { return t.pos }
 
 var letters = []byte{
 	'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
@@ -97,14 +105,14 @@ func isWhitespaces(input string, start int, end int) bool {
 	return true
 }
 
-func tokenizeKeyword(fileName string, input string, start int) (*token, bool) {
+func tokenizeKeyword(fileName string, input string, start int) (*Token, bool) {
 	for kind, keyword := range keywords {
 		end := start + len(keyword)
 		if isKeyword(input, start, end, keyword) {
-			return &token{
+			return &Token{
 				kind:  kind,
 				value: keyword,
-				pos: &pos{
+				pos: &Pos{
 					fileName: fileName,
 					start:    start,
 					end:      end,
@@ -115,17 +123,17 @@ func tokenizeKeyword(fileName string, input string, start int) (*token, bool) {
 	return nil, false
 }
 
-func tokenizeIntegerLit(fileName string, input string, start int) (*token, bool, error) {
+func tokenizeIntegerLit(fileName string, input string, start int) (*Token, bool, error) {
 	if !slices.Contains(digits, input[start]) {
 		return nil, false, nil
 	}
 
 	// 1ケタだけ
 	if input[start] == '0' {
-		return &token{
+		return &Token{
 			kind:  TK_INT,
 			value: "0",
-			pos: &pos{
+			pos: &Pos{
 				fileName: fileName,
 				start:    start,
 				end:      start + 1,
@@ -134,10 +142,10 @@ func tokenizeIntegerLit(fileName string, input string, start int) (*token, bool,
 	}
 
 	if input[start+1] != '_' && !slices.Contains(digits, input[start+1]) {
-		return &token{
+		return &Token{
 			kind:  TK_INT,
 			value: input[start : start+1],
-			pos: &pos{
+			pos: &Pos{
 				fileName: fileName,
 				start:    start,
 				end:      start + 1,
@@ -170,10 +178,10 @@ func tokenizeIntegerLit(fileName string, input string, start int) (*token, bool,
 		break
 	}
 
-	token := &token{
+	token := &Token{
 		kind:  TK_INT,
 		value: input[start:decimalDigitsEnd],
-		pos: &pos{
+		pos: &Pos{
 			fileName: fileName,
 			start:    start,
 			end:      decimalDigitsEnd,
@@ -182,17 +190,17 @@ func tokenizeIntegerLit(fileName string, input string, start int) (*token, bool,
 	return token, true, nil
 }
 
-func tokenizeIdentifier(fileName string, input string, start int) (*token, bool) {
+func tokenizeIdentifier(fileName string, input string, start int) (*Token, bool) {
 	if !slices.Contains(letters, input[start]) {
 		return nil, false
 	}
 	end := start + 1
 	for ; end < len(input) && isLetterOrDigit(input[end]); end++ {
 	}
-	return &token{
+	return &Token{
 		kind:  TK_IDENT,
 		value: input[start:end],
-		pos: &pos{
+		pos: &Pos{
 			fileName: fileName,
 			start:    start,
 			end:      end,
@@ -200,14 +208,14 @@ func tokenizeIdentifier(fileName string, input string, start int) (*token, bool)
 	}, true
 }
 
-func tokenizePunctuation(fileName string, input string, start int) (*token, bool) {
+func tokenizePunctuation(fileName string, input string, start int) (*Token, bool) {
 	for _, p := range puctuations {
 		end := start + len(p)
 		if input[start:end] == p {
-			return &token{
+			return &Token{
 				kind:  TK_PUNCTUATION,
 				value: p,
-				pos: &pos{
+				pos: &Pos{
 					fileName: fileName,
 					start:    start,
 					end:      end,
@@ -218,14 +226,14 @@ func tokenizePunctuation(fileName string, input string, start int) (*token, bool
 	return nil, false
 }
 
-func tokenizeBinaryOperators(fileName string, input string, start int) (*token, bool) {
+func tokenizeBinaryOperators(fileName string, input string, start int) (*Token, bool) {
 	for _, op := range binaryOperators {
 		end := start + len(op)
 		if input[start:end] == op {
-			return &token{
+			return &Token{
 				kind:  TK_OPERATOR,
 				value: op,
-				pos: &pos{
+				pos: &Pos{
 					fileName: fileName,
 					start:    start,
 					end:      end,
@@ -240,7 +248,7 @@ func isEndOfLine(input string, start int) bool {
 	return len(input) <= start || input[start] == '\n'
 }
 
-func mustInsertSemicolon(tokens []*token, input string, start int) bool {
+func mustInsertSemicolon(tokens []*Token, input string, start int) bool {
 	if len(tokens) == 0 {
 		return false
 	}
@@ -257,15 +265,15 @@ func mustInsertSemicolon(tokens []*token, input string, start int) bool {
 		lastToken.kind == TK_PUNCTUATION && lastToken.value == ")"
 }
 
-func tokenize(fileName string, input string) ([]*token, error) {
-	var tokens []*token
+func Tokenize(fileName string, input string) ([]*Token, error) {
+	var tokens []*Token
 	start := 0
 	for end := 1; end <= len(input); {
 		if mustInsertSemicolon(tokens, input, start) {
-			tokens = append(tokens, &token{
+			tokens = append(tokens, &Token{
 				kind:  TK_PUNCTUATION,
 				value: ";",
-				pos: &pos{
+				pos: &Pos{
 					fileName: fileName,
 					start:    start,
 					end:      start,
@@ -320,10 +328,10 @@ func tokenize(fileName string, input string) ([]*token, error) {
 	}
 
 	if mustInsertSemicolon(tokens, input, start) {
-		tokens = append(tokens, &token{
+		tokens = append(tokens, &Token{
 			kind:  TK_PUNCTUATION,
 			value: ";",
-			pos: &pos{
+			pos: &Pos{
 				fileName: fileName,
 				start:    start,
 				end:      start,
@@ -331,9 +339,9 @@ func tokenize(fileName string, input string) ([]*token, error) {
 		})
 	}
 
-	tokens = append(tokens, &token{
+	tokens = append(tokens, &Token{
 		kind: TK_EOF,
-		pos: &pos{
+		pos: &Pos{
 			fileName: fileName,
 			start:    start,
 			end:      start,

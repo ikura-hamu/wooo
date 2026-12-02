@@ -48,7 +48,7 @@ Result
 Parameters
   = "(", ")";
 
-(* Blocks *)
+(* ## Blocks *)
 Block
   = "{", StatementList, "}";
 
@@ -66,6 +66,9 @@ TopLevelDecl
 IdentifierList
   = identifier;
 
+ExpressionList
+  = Expression;
+
 (* ### Variable declarations *)
 VarDecl
   = "var", VarSpec;
@@ -82,10 +85,6 @@ FunctionName
 
 FunctionBody
   = Block;
-
-(* ### Constant declarations *)
-ExpressionList
-  = Expression;
 
 (* ## Expressions *)
 (* ### Operands *)

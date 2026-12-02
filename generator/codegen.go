@@ -1,32 +1,41 @@
-package main
+package generator
 
 import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/ikura-hamu/wooo/ast"
+	"github.com/ikura-hamu/wooo/ast/visitor"
 )
 
-type codegenVisitor struct {
+type CodegenVisitor struct {
 	indentLevel int
 	w           io.Writer
 }
 
-func (v *codegenVisitor) visit(n node) (visitor, postVisit, error) {
+func New(w io.Writer) *CodegenVisitor {
+	return &CodegenVisitor{
+		w: w,
+	}
+}
+
+func (v *CodegenVisitor) Visit(n ast.Node) (visitor.Visitor, visitor.PostVisit, error) {
 	switch n := n.(type) {
-	case *sourceFile:
+	case *ast.SourceFile:
 		v.emitf("(module\n")
 		return v, func() error {
 			v.emitf(")\n")
 			return nil
 		}, nil
-	case *functionDecl:
+	case *ast.FunctionDecl:
 		v.incrementIndent()
-		v.emitf("(export %q (func $%s))\n", n.name.name, n.name.name)
+		v.emitf("(export %q (func $%s))\n", n.Name().Name(), n.Name().Name())
 		v.decrementIndent()
 
 		v.incrementIndent()
-		v.emitf("(func $%s ", n.name.name)
-		if n.signature.result != nil {
+		v.emitf("(func $%s ", n.Name().Name())
+		if n.Signature().Result() != nil {
 			v.emitf("(result i32)\n") // TODO 正しい型
 		} else {
 			fmt.Println()
@@ -37,37 +46,37 @@ func (v *codegenVisitor) visit(n node) (visitor, postVisit, error) {
 			v.decrementIndent()
 			return nil
 		}, nil
-	case *varDecl:
+	case *ast.VarDecl:
 		v.incrementIndent()
-		v.emitf("(local $%s i32)\n", n.varSpec.identifierList.identifier.name)
+		v.emitf("(local $%s i32)\n", n.VarSpec().IdentifierList().Identifier().Name())
 		v.decrementIndent()
 		return nil, nil, nil
-	case *expression:
-		if n.isBinary {
+	case *ast.Expression:
+		if binExpr, ok := n.BinExpr(); ok {
 			v.incrementIndent()
-			if n.binExpr.binaryOp.value == "+" {
+			if binExpr.BinaryOp().Value() == "+" {
 				v.emitf("(i32.add\n")
 			}
-			if n.binExpr.binaryOp.value == "-" {
+			if binExpr.BinaryOp().Value() == "-" {
 				v.emitf("(i32.sub\n")
 			}
-			if n.binExpr.binaryOp.value == "*" {
+			if binExpr.BinaryOp().Value() == "*" {
 				v.emitf("(i32.mul\n")
 			}
-			if n.binExpr.binaryOp.value == "/" {
+			if binExpr.BinaryOp().Value() == "/" {
 				v.emitf("(i32.div_s\n") // TODO: unsigned に対応
 			}
 		}
 		return v, func() error {
-			if n.isBinary {
+			if n.IsBinary() {
 				v.emitf(")\n")
 				v.decrementIndent()
 			}
 			return nil
 		}, nil
-	case *unaryExpr:
-		if n.kind == UNARY_EXPR_KIND_WITH_UNARY_OP {
-			switch n.withUnaryOp.operator {
+	case *ast.UnaryExpr:
+		if unaryWithUnaryOp, ok := n.WithUnaryOp(); ok {
+			switch unaryWithUnaryOp.Operator() {
 			case "+":
 				v.incrementIndent()
 				v.emitf("(i32.add\n")
@@ -91,15 +100,15 @@ func (v *codegenVisitor) visit(n node) (visitor, postVisit, error) {
 			}, nil
 		}
 		return v, nil, nil
-	case *operandName:
+	case *ast.OperandName:
 		// まだローカル変数しかないので仮実装
 		v.incrementIndent()
-		v.emitf("(local.get $%s)\n", n.operandName.name)
+		v.emitf("(local.get $%s)\n", n.OperandName().Name())
 		v.decrementIndent()
 		return nil, nil, nil
-	case *intLit:
+	case *ast.IntLit:
 		v.incrementIndent()
-		v.emitf("(i32.const %d)\n", n.n)
+		v.emitf("(i32.const %d)\n", n.Value())
 		v.decrementIndent()
 		return v, nil, nil
 	default:
@@ -107,15 +116,15 @@ func (v *codegenVisitor) visit(n node) (visitor, postVisit, error) {
 	}
 }
 
-func (v *codegenVisitor) emitf(format string, args ...any) {
+func (v *CodegenVisitor) emitf(format string, args ...any) {
 	fmt.Fprint(v.w, strings.Repeat("\t", v.indentLevel))
 	fmt.Fprintf(v.w, format, args...)
 }
 
-func (v *codegenVisitor) incrementIndent() {
+func (v *CodegenVisitor) incrementIndent() {
 	v.indentLevel++
 }
 
-func (v *codegenVisitor) decrementIndent() {
+func (v *CodegenVisitor) decrementIndent() {
 	v.indentLevel--
 }
